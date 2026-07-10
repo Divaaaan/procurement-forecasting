@@ -180,7 +180,8 @@ def test_to_contract_schema_and_dtypes():
         assert out[col].dtype == np.float64
     for col in ["item_id", "channel", "client", "region",
                 "item_name", "brand", "category", "subcategory"]:
-        assert out[col].dtype == object
+        # object under pandas 2.x, StringDtype under pandas 3.x defaults
+        assert pd.api.types.is_object_dtype(out[col]) or pd.api.types.is_string_dtype(out[col])
 
 
 def test_to_contract_mapping_values():
