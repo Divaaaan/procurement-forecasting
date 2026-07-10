@@ -1,0 +1,34 @@
+# Core stack: enough to run `python src/prepare_m5.py` and `python pipeline.py`
+# (CPU, without --neural). Install with: pip install -r requirements.txt
+
+# Data handling / IO
+pandas>=2.2
+numpy>=1.24
+pyarrow>=14          # parquet IO (data/processed/*.parquet, outputs)
+openpyxl>=3.1        # order_recommendation.xlsx writer
+pyyaml>=6.0          # config.yaml
+
+# Forecasting stack (Nixtla + LightGBM)
+statsforecast>=1.7        # 10 classical models + conformal PI (pulls scipy)
+mlforecast>=0.13          # LightGBM cross-learning + quantile models
+hierarchicalforecast>=0.4 # reserve MinT reconciliation path (reconcile.build_hierarchy)
+utilsforecast>=0.2
+lightgbm>=4.0
+
+# Dataset acquisition (src/prepare_m5.py): datasetsforecast is the primary M5
+# download path; requests powers the direct-mirror fallback
+datasetsforecast>=1.0
+requests>=2.31
+
+# Reporting (matplotlib renders the HTML eval report)
+matplotlib>=3.9
+tqdm>=4.66
+
+# ---------------------------------------------------------------------------
+# Optional: GPU neural forecasting (Nixtla NeuralForecast, enabled via
+# `python pipeline.py --neural`). NOT required for the default pipeline.
+# Installed separately because the CUDA build of torch is large and
+# hardware-specific:
+#   pip install --index-url https://download.pytorch.org/whl/cu128 torch
+#   pip install neuralforecast pytorch-lightning
+# (cu128 for Blackwell / RTX 50xx; use cu124 for earlier cards.)

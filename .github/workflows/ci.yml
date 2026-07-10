@@ -1,0 +1,65 @@
+# CI for the procurement-forecasting reference implementation.
+#
+# Dependency policy: this workflow installs ONLY the minimal set that the unit
+# tests import. The full requirements.txt pulls heavy forecasting stacks
+# (statsforecast, mlforecast, lightgbm) and an optional GPU stack (torch,
+# neuralforecast) that the tests never touch and that CI must not download.
+#
+# The set below was derived by statically tracing every import in tests/*.py one
+# level into the src/ modules they import:
+#
+#   tests/test_quantile_sum.py
+#     -> numpy, pandas
+#     -> src.quantile_sum   -> numpy, pandas, scipy.special.ndtr
+#                              (a pure-stdlib math.erf fallback exists, so scipy
+#                               is technically optional; we install it so CI
+#                               exercises the real vectorized code path)
+#
+#   tests/test_prepare_m5.py
+#     -> numpy, pandas, pytest
+#     -> src.prepare_m5     -> stdlib (io, sys, zipfile, pathlib), numpy, pandas
+#                              (requests + datasetsforecast are imported lazily
+#                               inside the downloader and run only under the
+#                               RUN_M5_DOWNLOAD=1 opt-in test, which is skipped)
+#
+#   tests/test_audit_fixes.py
+#     -> numpy, pandas
+#     -> src.cold_start     -> numpy, pandas  (src.utils / src.tiers are imported
+#                                              only under `if __name__ == "__main__"`)
+#     -> src.calibrate_pi   -> numpy, pandas
+#
+# Union of required third-party packages: numpy, pandas, scipy, pytest.
+# Deliberately omitted (not imported on any tested path): statsforecast,
+# mlforecast, lightgbm, hierarchicalforecast, utilsforecast, neuralforecast,
+# torch, pyarrow (no parquet IO in the tests), openpyxl, pyyaml (load_config is
+# never called), matplotlib, seaborn.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install minimal test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install "numpy>=1.24" "pandas>=2.2" scipy pytest ruff
+
+      - name: Lint (syntax and undefined-name checks only)
+        run: ruff check .
+
+      - name: Run unit tests
+        run: python -m pytest tests/ -q

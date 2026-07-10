@@ -1,0 +1,74 @@
+# pipeline config
+data:
+  processed_dir: "data/processed"   # single source of truth: data/processed/cleaned.parquet
+
+compute:
+  n_jobs: 6                  # parallelism cap for StatsForecast / MLForecast / LightGBM
+                             # (throttles CPU on shared machines; -1 = use all cores)
+
+filters:
+  min_recent_sales: 50         # min units over the last 12 months (drops dead SKUs)
+  max_inactive_months: 6       # max trailing all-zero months before a series is dropped
+  min_history_months: 18       # min history required for a stable cross-validation
+  # Cold-start: SKUs with history < min_history_months, or first seen within the
+  # last new_sku_recent_months, are treated as NEW and routed to a separate
+  # pipeline (src/cold_start.py) with relaxed thresholds.
+  new_sku_recent_months: 3
+  new_sku_min_recent_sales: 50
+
+aggregate:
+  freq: "MS"  # month start
+  group_by: ["item_id", "channel"]
+
+classify:
+  adi_threshold: 1.32
+  cv2_threshold: 0.49
+
+forecast:
+  horizon: 6                # production lead 4-6 months + 1 buffer
+  backtest_horizon: 6
+  cv_step_size: 3
+  freq: "MS"
+  levels: [80, 95]
+  season_length: 12
+
+procurement:
+  lead_time_months: 6       # months from order placement to warehouse receipt
+  safety_quantile: 0.80     # legacy - used only for order_method=sum_of_quantiles
+  reorder_period_months: 1  # reorder cadence (rolling monthly)
+  # Fix A: quantile of the SUMMED demand over the lead window (correct) vs the sum
+  # of monthly quantiles (legacy, systematically biased - over-orders on smooth
+  # demand, under-orders on intermittent).
+  order_method: quantile_of_sum   # quantile_of_sum | sum_of_quantiles
+  month_correlation: 0.5          # rho between months for the sum-quantile convolution
+  # Fix B: explicit target service level per tier (instead of the artifact of
+  # two-sided PIs, where A/B effectively ordered p90 and C/NEW p80). Tiered policy:
+  # A is over-buffered (stockout ~2%) -> trim it; keep the C tail (client-loss risk).
+  service_level:
+    A: 0.85
+    B: 0.85
+    C: 0.80
+    NEW: 0.80
+
+tiers:
+  a_cutoff: 0.80            # top-N SKUs by revenue covering 80% -> individual forecast
+  b_cutoff: 0.95            # SKUs from 80% to 95% -> brand x channel aggregate + share
+  # the rest -> Tier C, rule-based safety stock
+  lookback_months: 12
+
+ml:
+  lags: [1, 2, 3, 6, 12]
+  date_features: ["month", "quarter"]
+
+ensemble:
+  mode: "channel_class"   # class | channel | channel_class | weighted | winner
+
+reconcile:
+  mode: "winner"          # winner (default, per-channel best by CV WAPE) | top3_weighted (1/WAPE ensemble of top-3)
+
+neural:
+  auto_trials: 5   # 0 = default configs; >0 = AutoNHITS/AutoPatchTST/AutoDLinear via optuna
+
+outputs:
+  forecasts_dir: "outputs/forecasts"
+  reports_dir: "outputs/reports"

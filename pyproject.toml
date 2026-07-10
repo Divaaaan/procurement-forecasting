@@ -1,0 +1,11 @@
+# Ruff configuration for the CI lint gate.
+#
+# The lint step is scoped to syntax errors and undefined-name checks only
+# (E9, F63, F7, F82) so it stays green on the existing code without any
+# modifications. This mirrors the classic "stop-the-build" flake8 subset.
+# Widen `select` (e.g. ["E", "F", "I"]) if you later want full style enforcement.
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
